@@ -17,8 +17,23 @@ namespace {
 
 constexpr int screenWidth = 240;
 constexpr int screenHeight = 135;
-constexpr size_t lineWidth = 36;
-constexpr size_t visibleLines = 7;
+constexpr size_t serialColumns = 36;
+constexpr float terminalScale = 1.25f;
+constexpr int terminalCellWidth = static_cast<int>(6 * terminalScale); // Font0 is 6×8 pixels.
+constexpr int terminalCellHeight = static_cast<int>(8 * terminalScale);
+constexpr int terminalRowPitch = terminalCellHeight + 2;
+constexpr int terminalLeft = 8;
+constexpr int terminalTop = 27;
+constexpr int promptTop = 112;
+constexpr int promptHeight = 20;
+constexpr int promptInputX = terminalLeft + 2 * terminalCellWidth;
+constexpr int promptTextY = promptTop + (promptHeight - terminalCellHeight) / 2 - 1;
+constexpr int sshFooterTop = 122;
+constexpr size_t terminalColumns = (screenWidth - 2 * terminalLeft) / terminalCellWidth;
+constexpr size_t visibleLines = (promptTop - terminalTop) / terminalRowPitch;
+static_assert(remote::columns == terminalColumns, "SSH columns must match the terminal width");
+static_assert(terminalTop + (remote::rows - 1) * terminalRowPitch + terminalCellHeight <= sshFooterTop,
+              "SSH rows must fit above the footer");
 constexpr int sdClock = 40;
 constexpr int sdMiso = 39;
 constexpr int sdMosi = 14;
@@ -36,7 +51,7 @@ size_t inputLength = 0;
 uint64_t heldKeys = 0;
 
 struct ConsoleLine {
-    char text[lineWidth + 1];
+    char text[terminalColumns + 1];
     uint32_t color;
 };
 
@@ -64,8 +79,25 @@ size_t consoleRows() {
     return visibleLines - (entryHint ? 1 : 0);
 }
 
-void printLine(const char* line, uint32_t color = textColor) {
-    if (Serial) Serial.println(line);
+template<size_t width, typename Write>
+void wrapLines(const char* text, size_t length, Write write) {
+    char row[width + 1]{};
+    size_t used = 0;
+    for (size_t i = 0; i < length; ++i) {
+        const char c = text[i];
+        if (c == '\n' || used == width) {
+            row[used] = '\0';
+            write(row);
+            used = 0;
+            if (c == '\n') continue;
+        }
+        row[used++] = static_cast<uint8_t>(c) >= 32 ? c : ' ';
+    }
+    row[used] = '\0';
+    if (used || !length) write(row);
+}
+
+void appendConsoleLine(const char* line, uint32_t color = textColor) {
     dirty = true;
     scrollBack = 0;
     auto& entry = console[nextLine];
@@ -77,55 +109,65 @@ void printLine(const char* line, uint32_t color = textColor) {
     }
 }
 
+void printLine(const char* line, uint32_t color = textColor) {
+    if (Serial) Serial.println(line);
+    wrapLines<terminalColumns>(line, strlen(line), [color](const char* row) { appendConsoleLine(row, color); });
+}
+
 void render() {
     dirty = false;
     screen.fillScreen(background);
+    screen.setTextSize(1.0f);
     const auto ssh = remote::mode();
     const bool showMenu = menu::visible() && ssh == remote::Mode::Local && !passwordPending();
     menu::drawHeader(screen, showMenu ? nullptr : ssh == remote::Mode::Local ? "PocketSec OS" : "SSH",
                      wifiConnected, batteryLevel);
 
     if (ssh == remote::Mode::Shell) {
+        screen.setTextSize(terminalScale);
         screen.setTextColor(textColor);
         for (size_t i = 0; i < remote::rows; ++i) {
-            screen.drawString(remote::row(i), 8, 27 + 10 * i);
+            screen.drawString(remote::row(i), terminalLeft, terminalTop + terminalRowPitch * i);
         }
+        screen.setTextSize(1.0f);
         screen.setTextColor(muted);
-        screen.drawString("Fn+; / Fn+. scroll  Fn+` close", 8, 122);
+        screen.drawString("Fn+; / Fn+. scroll  Fn+` close", terminalLeft, sshFooterTop);
     } else if (showMenu) {
         menu::draw(screen);
     } else {
+        screen.setTextSize(terminalScale);
         const size_t count = std::min(lineCount, consoleRows());
         scrollBack = std::min(scrollBack, lineCount - count);
         const size_t start = (nextLine + console.size() - count - scrollBack) % console.size();
         for (size_t i = 0; i < count; ++i) {
             const auto& entry = console[(start + i) % console.size()];
             screen.setTextColor(entry.color);
-            screen.drawString(entry.text, 8, 31 + 11 * i);
+            screen.drawString(entry.text, terminalLeft, terminalTop + terminalRowPitch * i);
         }
         if (entryHint) {
             screen.setTextColor(muted);
             const String syntax = String(entryHint->name) + " " + entryHint->args;
-            screen.drawString(syntax.c_str(), 8, 99);
+            screen.drawString(syntax.c_str(), terminalLeft, terminalTop + terminalRowPitch * (visibleLines - 1));
         }
-        screen.fillRoundRect(4, 111, screenWidth - 8, 20, 3, panel);
+        screen.fillRoundRect(4, promptTop, screenWidth - 8, promptHeight, 3, panel);
         screen.setTextColor(accent);
         const bool secret = passwordPending() || ssh == remote::Mode::Password;
-        screen.drawString(secret ? "*" : ">", 8, 117);
-        const size_t shown = std::min(inputLength, lineWidth - 2);
-        char tail[lineWidth]{};
+        screen.drawString(secret ? "*" : ">", terminalLeft, promptTextY);
+        const size_t shown = std::min(inputLength, terminalColumns - 3);
+        char tail[terminalColumns]{};
         if (secret) memset(tail, '*', shown);
         else memcpy(tail, input + inputLength - shown, shown);
         screen.setTextColor(textColor);
-        screen.drawString(tail, 20, 117);
-        screen.fillRect(20 + 6 * shown, 125, 5, 1, accent);
+        screen.drawString(tail, promptInputX, promptTextY);
+        screen.fillRect(promptInputX + terminalCellWidth * shown, promptTextY + terminalCellHeight + 1,
+                        terminalCellWidth - 1, 1, accent);
     }
     screen.pushSprite(&M5Cardputer.Display, 0, 0);
 }
 
 void showSystemInfo() {
-    printLine("PocketSec OS 0.5.3", accent);
-    char line[lineWidth + 1];
+    printLine("PocketSec OS 0.5.4", accent);
+    char line[serialColumns + 1];
     std::snprintf(line, sizeof(line), "%s  %lu MHz", ESP.getChipModel(),
                   static_cast<unsigned long>(ESP.getCpuFreqMHz()));
     printLine(line);
@@ -144,7 +186,7 @@ void showBattery() {
         return;
     }
 
-    char line[lineWidth + 1];
+    char line[serialColumns + 1];
     std::snprintf(line, sizeof(line), "Battery  %d%%", static_cast<int>(level));
     printLine(line);
 }
@@ -304,25 +346,13 @@ void executeLocalCommand(const String& command) {
 }
 
 void output(const String& text) {
-    char row[lineWidth + 1]{};
-    size_t used = 0;
-    for (size_t i = 0; i < text.length(); ++i) {
-        char c = text[i];
-        if (c == '\n' || used == lineWidth) {
-            row[used] = 0;
-            printLine(row);
-            used = 0;
-            if (c == '\n') continue;
-        }
-        row[used++] = static_cast<uint8_t>(c) >= 32 ? c : ' ';
-    }
-    row[used] = 0;
-    if (used || !text.length()) printLine(row);
+    if (Serial) wrapLines<serialColumns>(text.c_str(), text.length(), [](const char* row) { Serial.println(row); });
+    wrapLines<terminalColumns>(text.c_str(), text.length(), [](const char* row) { appendConsoleLine(row); });
 }
 
 String transcript() {
     String result;
-    result.reserve(lineCount * (lineWidth + 6));
+    result.reserve(lineCount * (terminalColumns + 6));
     size_t first = (nextLine + console.size() - lineCount) % console.size();
     for (size_t i = 0; i < lineCount; ++i) {
         result += "    ";
@@ -348,7 +378,7 @@ void setup() {
 
     networkBegin();
     loadConfig(true);
-    printLine("PocketSec OS 0.5.3", accent);
+    printLine("PocketSec OS 0.5.4", accent);
     printLine("Tab opens menu. Fn+; / Fn+. scroll.");
     printLine("Type help and press Enter.", muted);
     refreshStatus();
@@ -378,7 +408,7 @@ void loop() {
         }
         if (c == '\n' || c == '\r') {
             if (overflow) output("USB command too long.");
-            else if (usb == "?") Serial.println("PocketSec OS 0.5.3 ready");
+            else if (usb == "?") Serial.println("PocketSec OS 0.5.4 ready");
             else if (!passwordPending()) execute(usb);
             usb = "";
             overflow = false;

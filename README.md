@@ -95,7 +95,7 @@ Run `ssh admin@host.example` for password authentication. Add a port after the h
 
 On the first connection, compare the SHA-256 fingerprint with the server's fingerprint obtained through a trusted channel. Enter `yes` if they match. The Cardputer saves the fingerprint for that host and port and rejects changes. After an authorized key rotation, use `ssh-forget <host> [port]` and verify the replacement fingerprint.
 
-Type the password or key passphrase on the Cardputer. The SSH terminal uses `TERM=dumb` with a 36×9 text area. Use `Ctrl+C` to interrupt a command, `Ctrl+D` to send EOF, and `Fn` + backtick to disconnect.
+Type the password or key passphrase on the Cardputer. The SSH terminal uses `TERM=dumb` with a 32×8 text area. Use `Ctrl+C` to interrupt a command, `Ctrl+D` to send EOF, and `Fn` + backtick to disconnect.
 
 ### microSD and Grove
 

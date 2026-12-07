@@ -141,7 +141,7 @@ void saveMarkdown(const char* prefix, const String& data) {
 void saveReport(bool osint) {
     if (osint && !findingCount) { output("No OSINT results to save."); return; }
     saveMarkdown(osint ? "/osint-" : "/report-",
-                 osint ? osintMarkdown() : "# PocketSec OS 0.5.3\n\n" + transcript());
+                 osint ? osintMarkdown() : "# PocketSec OS 0.5.4\n\n" + transcript());
 }
 
 String readCtFromCard(const String& path) {

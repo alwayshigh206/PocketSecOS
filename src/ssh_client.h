@@ -5,8 +5,8 @@
 namespace remote {
 
 enum class Mode { Local, Busy, VerifyHost, Password, Shell };
-constexpr size_t columns = 36;
-constexpr size_t rows = 9;
+constexpr size_t columns = 32;
+constexpr size_t rows = 8;
 
 void start(const String& args, bool useKey);
 void forget(const String& args);
