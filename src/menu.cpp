@@ -66,9 +66,21 @@ constexpr Command storage[] = {
     {"rm", "<path>", "Remove SD file"},
     {"rmdir", "<path>", "Remove empty folder"},
 };
+constexpr char reportUploadHelp[] =
+    "Target: user@host[:port]\n"
+    "SFTP port 22, default folder .\n"
+    "Use an existing writable folder.\n"
+    "Fn+; up. Fn+. down. Del back.\n"
+    "Enter opens folder/selects file.\n"
+    "Enter again confirms sending.\n"
+    "Fn+backtick cancels.\n"
+    "Fn+; scrolls back in help.";
+
 constexpr Command reports[] = {
     {"lan-save", "[service]", "Save LAN inventory", "Ping the Wi-Fi subnet and save ARP, mDNS, and ping results to microSD."},
     {"report", "", "Save terminal history"},
+    {"send-report", "<target> [dir]", "Upload report", "Ex: send-report me@host /reports\nEnter your SSH password."},
+    {"send-report-key", "<target> [dir]", "Upload with SSH key", "Ex: send-report-key me@host\nMicroSD key file: /ssh.key\nPassphrase, or Enter if empty."},
     {"osint-report", "", "Save OSINT results"},
     {"osint-clear", "", "Clear OSINT results"},
 };
@@ -225,6 +237,7 @@ void printHelp(const String& command) {
                 output(syntax);
                 output(entry.label);
                 if (entry.detail) output(entry.detail);
+                if (command == "send-report" || command == "send-report-key") output(reportUploadHelp);
                 return;
             }
             output("  " + syntax);

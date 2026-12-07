@@ -1,4 +1,5 @@
 #include "ssh_client.h"
+#include "sftp_upload.h"
 #include "tools.h"
 
 #include <Preferences.h>
@@ -16,7 +17,7 @@
 namespace remote {
 namespace {
 
-enum class Step { Idle, Connect, Verify, Password, Authenticate, Open, Pty, ShellRequest, Interactive };
+enum class Step { Idle, Connect, Verify, Password, Authenticate, Open, Pty, ShellRequest, Interactive, Sftp, Transfer };
 enum class Escape { None, Start, Csi, String, StringEnd };
 
 struct Target {
@@ -45,6 +46,12 @@ String fingerprint;
 char password[128]{};
 std::array<uint8_t, 128> pending{};
 size_t pendingLength = 0;
+String uploadSource;
+String uploadDestination;
+size_t uploadSize = 0;
+uint32_t uploadProgressAt = 0;
+std::unique_ptr<SftpUpload> upload;
+
 
 bool parseTarget(String args, bool withUser, Target& target) {
     args.trim();
@@ -98,6 +105,11 @@ void advance(Step next) {
 
 void finish(const char* message, bool detail = false) {
     if (detail && session) output(ssh_get_error(session));
+    if (upload && upload->leftover()) output(String("Remote temporary file: ") + upload->leftover());
+    upload.reset();
+    uploadSource = "";
+    uploadDestination = "";
+    uploadSize = 0;
     if (channel) {
         ssh_channel_free(channel);
         channel = nullptr;
@@ -234,6 +246,34 @@ void pollShell() {
     }
 }
 
+bool openSession(const Target& target, bool useKey) {
+    if (step != Step::Idle) { output("SSH session already active."); return false; }
+    if (WiFi.status() != WL_CONNECTED) { output("Join a Wi-Fi network first."); return false; }
+    if (!slotFor(target, keySlot)) { output("Could not identify SSH endpoint."); return false; }
+    static bool initialized = false;
+    if (!initialized) {
+        libssh_begin();
+        initialized = true;
+    }
+    session = ssh_new();
+    if (!session) { output("Could not allocate SSH session."); return false; }
+    bool processConfig = false;
+    long timeout = 8;
+    if (ssh_options_set(session, SSH_OPTIONS_PROCESS_CONFIG, &processConfig) != SSH_OK ||
+        ssh_options_set(session, SSH_OPTIONS_HOST, target.host.c_str()) != SSH_OK ||
+        ssh_options_set(session, SSH_OPTIONS_USER, target.user.c_str()) != SSH_OK ||
+        ssh_options_set(session, SSH_OPTIONS_PORT, &target.port) != SSH_OK ||
+        ssh_options_set(session, SSH_OPTIONS_TIMEOUT, &timeout) != SSH_OK) {
+        finish("Could not configure SSH.", true);
+        return false;
+    }
+    ssh_set_blocking(session, 0);
+    usePrivateKey = useKey;
+    output("Opening SSH to " + target.host + ":" + target.port);
+    advance(Step::Connect);
+    return true;
+}
+
 }  // namespace
 
 Mode mode() {
@@ -246,35 +286,26 @@ Mode mode() {
     }
 }
 
+bool validTarget(const String& args) {
+    Target target;
+    return parseTarget(args, true, target);
+}
+
 void start(const String& args, bool useKey) {
     Target target;
     if (!parseTarget(args, true, target)) {
         output(useKey ? "Usage: ssh-key user@host [port]" : "Usage: ssh user@host [port]");
         return;
     }
-    if (WiFi.status() != WL_CONNECTED) { output("Join a Wi-Fi network first."); return; }
-    if (!slotFor(target, keySlot)) { output("Could not identify SSH endpoint."); return; }
-    static bool initialized = false;
-    if (!initialized) {
-        libssh_begin();
-        initialized = true;
-    }
-    session = ssh_new();
-    if (!session) { output("Could not allocate SSH session."); return; }
-    bool processConfig = false;
-    long timeout = 8;
-    if (ssh_options_set(session, SSH_OPTIONS_PROCESS_CONFIG, &processConfig) != SSH_OK ||
-        ssh_options_set(session, SSH_OPTIONS_HOST, target.host.c_str()) != SSH_OK ||
-        ssh_options_set(session, SSH_OPTIONS_USER, target.user.c_str()) != SSH_OK ||
-        ssh_options_set(session, SSH_OPTIONS_PORT, &target.port) != SSH_OK ||
-        ssh_options_set(session, SSH_OPTIONS_TIMEOUT, &timeout) != SSH_OK) {
-        finish("Could not configure SSH.", true);
-        return;
-    }
-    ssh_set_blocking(session, 0);
-    usePrivateKey = useKey;
-    output("Opening SSH to " + target.host + ":" + target.port);
-    advance(Step::Connect);
+    openSession(target, useKey);
+}
+
+void startUpload(const String& args, bool useKey, const String& source, const String& destination, size_t size) {
+    Target target;
+    if (!parseTarget(args, true, target) || !openSession(target, useKey)) return;
+    uploadSource = source;
+    uploadDestination = destination;
+    uploadSize = size;
 }
 
 void forget(const String& args) {
@@ -321,13 +352,14 @@ void submit(const char* input) {
 }
 
 void cancel() {
-    if (step != Step::Idle) finish("SSH session closed.");
+    if (upload) upload->cancel();
+    else if (step != Step::Idle) finish("SSH session closed.");
 }
 
 void tick() {
     if (step == Step::Idle || !session) return;
     if (WiFi.status() != WL_CONNECTED) { finish("SSH connection lost."); return; }
-    if (step != Step::Interactive && millis() - started > 15000) {
+    if (step != Step::Interactive && step != Step::Transfer && millis() - started > 15000) {
         if (step != Step::Verify && step != Step::Password) { finish("SSH timed out."); return; }
         if (millis() - started > 120000) { finish("SSH prompt timed out."); return; }
     }
@@ -353,7 +385,7 @@ void tick() {
         break;
     case Step::Open:
         result = ssh_channel_open_session(channel);
-        if (result == SSH_OK) advance(Step::Pty);
+        if (result == SSH_OK) advance(uploadSource.isEmpty() ? Step::Pty : Step::Sftp);
         else if (result != SSH_AGAIN) finish("SSH channel failed.", true);
         break;
     case Step::Pty:
@@ -373,6 +405,29 @@ void tick() {
     case Step::Interactive:
         pollShell();
         break;
+    case Step::Sftp:
+        result = ssh_channel_request_sftp(channel);
+        if (result == SSH_OK) {
+            upload.reset(new (std::nothrow) SftpUpload(channel, uploadSource, uploadDestination, uploadSize));
+            if (!upload) { finish("Could not allocate report upload."); break; }
+            output("Uploading " + uploadSource);
+            uploadProgressAt = millis();
+            advance(Step::Transfer);
+        } else if (result != SSH_AGAIN) finish("Server rejected SFTP.", true);
+        break;
+    case Step::Transfer: {
+        const auto status = upload->poll();
+        if (status == SftpUpload::Status::Failed) finish(upload->error());
+        else if (status == SftpUpload::Status::Complete) {
+            output("Uploaded " + uploadDestination);
+            output(String("Bytes sent: ") + upload->transferred());
+            finish("Report upload complete.");
+        } else if (millis() - uploadProgressAt >= 1000) {
+            output(String("Sent ") + upload->transferred() + "/" + upload->total() + " bytes");
+            uploadProgressAt = millis();
+        }
+        break;
+    }
     default:
         break;
     }

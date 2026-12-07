@@ -1,4 +1,5 @@
 #include "tools.h"
+#include "sd_card.h"
 #include "ct_export.h"
 #include "lan_inventory.h"
 #include <SD.h>
@@ -18,10 +19,7 @@ struct CtKey {
     ~CtKey() { mbedtls_platform_zeroize(text, sizeof(text)); }
 };
 
-struct MountedCard {
-    bool ready = SD.begin(cardSelect, SPI);
-    ~MountedCard() { if (ready) SD.end(); }
-};
+unsigned cardUsers = 0;
 
 void listDirectory(const String& path) {
     File dir = SD.open(path);
@@ -159,7 +157,7 @@ void saveMarkdown(const char* prefix, const String& data) {
 void saveReport(bool osint) {
     if (osint && !findingCount) { output("No OSINT results to save."); return; }
     saveMarkdown(osint ? "/osint-" : "/report-",
-                 osint ? osintMarkdown() : "# PocketSec OS 0.5.5\n\n" + transcript());
+                 osint ? osintMarkdown() : "# PocketSec OS 0.5.6\n\n" + transcript());
 }
 
 String readCtFromCard(const String& path) {
@@ -199,6 +197,14 @@ void editFile(const String& name, String args) {
     }
     output(ok ? "microSD operation complete." : "microSD operation failed.");
 }
+}
+
+MountedCard::MountedCard() : ready(cardUsers || SD.begin(cardSelect, SPI)) {
+    if (ready) ++cardUsers;
+}
+
+MountedCard::~MountedCard() {
+    if (ready && --cardUsers == 0) SD.end();
 }
 
 void noteOsint(const String& query, const String& result) {

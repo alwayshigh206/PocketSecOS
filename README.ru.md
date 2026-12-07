@@ -59,7 +59,7 @@ ct example.com
 | SSH | `ssh <user@host> [port]`, `ssh-key <user@host> [port]`, `ssh-forget <host> [port]` |
 | OSINT | `ct <domain>`, `ct-all <domain>`, `ct-file <path>`, `lookup <type> <domain>`, `rdap <IPv4>`, `asn <IPv4>`, `vt <hash>` |
 | microSD | `ls [path]`, `cat <path>`, `sd`, `sha256 <path>`, `run <path>`, `mkdir`, `write`, `append`, `cp`, `mv`, `rm`, `rmdir` |
-| Reports | `lan-save [service]`, `report`, `osint-report`, `osint-clear` |
+| Reports | `send-report <destination>`, `send-report-key <destination>`, `lan-save [service]`, `report`, `osint-report`, `osint-clear` |
 | Device | `sysinfo`, `battery`, `imu`, `sht`, `lux`, `ina`, `i2c`, `config`, `help [command]`, `clear` |
 
 ### Сетевые проверки и отчёты
@@ -98,6 +98,14 @@ ct example.com
 При первом подключении сравните SHA-256 отпечаток с отпечатком сервера, полученным через доверенный канал. Если они совпадают, введите `yes`. Cardputer сохраняет отпечаток для адреса и порта и отклоняет подключение при его изменении. После подтверждённой ротации выполните `ssh-forget <host> [port]` и проверьте новый отпечаток.
 
 Вводите пароль или парольную фразу ключа на Cardputer. SSH использует `TERM=dumb` и текстовую область 32×8 символов. `Ctrl+C` прерывает команду, `Ctrl+D` передаёт EOF, `Fn` с обратной кавычкой завершает сеанс.
+
+### Отправка отчётов на SSH-сервер
+
+Откройте **Reports → Upload report** и укажите адрес, например `send-report admin@host.example:2222 /home/admin/reports`. По умолчанию используется порт 22 и начальная папка SFTP этой учётной записи. Папка назначения должна существовать и быть доступна для записи. Для входа по ключу используйте `send-report-key` и файл `/ssh.key` на microSD.
+
+В списке файлов перемещайтесь клавишами `Fn+;` и `Fn+.`. Enter открывает папку или выбирает отчёт, Del возвращает назад. В списке видны файлы Markdown, CSV, JSON и обычный текст. Проверьте файл и место назначения на экране подтверждения и нажмите Enter для отправки. `Fn` с обратной кавычкой отменяет выбор или передачу.
+
+Прошивка проверяет отпечаток SSH-сервера и отправляет файл по SFTP блоками по 2 КиБ. Итоговое имя появляется после передачи, а уже существующий файл сохраняется. Если соединение оборвалось до очистки, терминал покажет путь `.pocketsec-*.part`, по которому на сервере мог остаться временный файл.
 
 ### microSD и Grove
 

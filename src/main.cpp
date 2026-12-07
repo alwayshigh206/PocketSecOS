@@ -2,6 +2,7 @@
 #include <M5Cardputer.h>
 #include "tools.h"
 #include "menu.h"
+#include "report_picker.h"
 #include "lan_inventory.h"
 #include <WiFi.h>
 #include "ssh_client.h"
@@ -119,11 +120,14 @@ void render() {
     screen.fillScreen(background);
     screen.setTextSize(1.0f);
     const auto ssh = remote::mode();
+    const bool showPicker = reportPicker::visible();
     const bool showMenu = menu::visible() && ssh == remote::Mode::Local && !passwordPending();
-    menu::drawHeader(screen, showMenu ? nullptr : ssh == remote::Mode::Local ? "PocketSec OS" : "SSH",
-                     wifiConnected, batteryLevel);
+    const char* title = showMenu ? nullptr : ssh == remote::Mode::Local ? "PocketSec OS" : "SSH";
+    menu::drawHeader(screen, showPicker ? "Send report" : title, wifiConnected, batteryLevel);
 
-    if (ssh == remote::Mode::Shell) {
+    if (showPicker) {
+        reportPicker::draw(screen);
+    } else if (ssh == remote::Mode::Shell) {
         screen.setTextSize(terminalScale);
         screen.setTextColor(textColor);
         for (size_t i = 0; i < remote::rows; ++i) {
@@ -166,7 +170,7 @@ void render() {
 }
 
 void showSystemInfo() {
-    printLine("PocketSec OS 0.5.5", accent);
+    printLine("PocketSec OS 0.5.6", accent);
     char line[serialColumns + 1];
     std::snprintf(line, sizeof(line), "%s  %lu MHz", ESP.getChipModel(),
                   static_cast<unsigned long>(ESP.getCpuFreqMHz()));
@@ -212,6 +216,10 @@ void execute(String command) {
         resetInput();
         remote::start(arg, name == "ssh-key");
     }
+    else if (name == "send-report" || name == "send-report-key") {
+        resetInput();
+        reportPicker::open(arg, name == "send-report-key");
+    }
     else if (name == "ssh-forget") remote::forget(arg);
     else if (name == "ble") startBluetooth();
     else if (name == "config") loadConfig(false);
@@ -238,6 +246,13 @@ void submit() {
 bool handleKey(const KeyValue_t& key, bool shifted) {
     const auto base = static_cast<uint8_t>(key.value_first);
     const auto ssh = remote::mode();
+    if (reportPicker::visible()) {
+        if (base == KEY_ENTER) reportPicker::activate();
+        else if (base == KEY_BACKSPACE) reportPicker::back();
+        else if (base == KEY_TAB) reportPicker::move(1);
+        else return false;
+        return true;
+    }
     if (ssh == remote::Mode::Busy) return false;
     if (ssh == remote::Mode::Shell) {
         if (base == KEY_ENTER) remote::send('\r');
@@ -317,8 +332,14 @@ bool readKeyboard() {
             if (base == '`') {
                 menu::close();
                 cancelJoin();
+                reportPicker::cancel();
                 remote::cancel();
                 resetInput();
+            } else if (reportPicker::visible()) {
+                if (base == ';') reportPicker::move(-1);
+                else if (base == '.') reportPicker::move(1);
+                else if (base == ',') reportPicker::back();
+                else if (base == '/') reportPicker::activate();
             } else if (menu::visible() && remote::mode() == remote::Mode::Local && !passwordPending()) {
                 if (base == ';') menu::move(menu::Direction::Up);
                 else if (base == '.') menu::move(menu::Direction::Down);
@@ -382,7 +403,7 @@ void setup() {
 
     networkBegin();
     loadConfig(true);
-    printLine("PocketSec OS 0.5.5", accent);
+    printLine("PocketSec OS 0.5.6", accent);
     printLine("Tab opens menu. Fn+; / Fn+. scroll.");
     printLine("Type help and press Enter.", muted);
     refreshStatus();
@@ -405,14 +426,14 @@ void loop() {
     static bool overflow = false;
     while (Serial.available()) {
         int c = Serial.read();
-        if (passwordPending() || remote::mode() != remote::Mode::Local) {
+        if (passwordPending() || reportPicker::visible() || remote::mode() != remote::Mode::Local) {
             usb = "";
             overflow = false;
             continue;
         }
         if (c == '\n' || c == '\r') {
             if (overflow) output("USB command too long.");
-            else if (usb == "?") Serial.println("PocketSec OS 0.5.5 ready");
+            else if (usb == "?") Serial.println("PocketSec OS 0.5.6 ready");
             else if (!passwordPending()) execute(usb);
             usb = "";
             overflow = false;

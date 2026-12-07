@@ -59,7 +59,7 @@ Use `help` for a grouped command list or `help ct` for the syntax and descriptio
 | SSH | `ssh <user@host> [port]`, `ssh-key <user@host> [port]`, `ssh-forget <host> [port]` |
 | OSINT | `ct <domain>`, `ct-all <domain>`, `ct-file <path>`, `lookup <type> <domain>`, `rdap <IPv4>`, `asn <IPv4>`, `vt <hash>` |
 | microSD | `ls [path]`, `cat <path>`, `sd`, `sha256 <path>`, `run <path>`, `mkdir`, `write`, `append`, `cp`, `mv`, `rm`, `rmdir` |
-| Reports | `lan-save [service]`, `report`, `osint-report`, `osint-clear` |
+| Reports | `send-report <destination>`, `send-report-key <destination>`, `lan-save [service]`, `report`, `osint-report`, `osint-clear` |
 | Device | `sysinfo`, `battery`, `imu`, `sht`, `lux`, `ina`, `i2c`, `config`, `help [command]`, `clear` |
 
 ### Network checks and reports
@@ -98,6 +98,14 @@ Run `ssh admin@host.example` for password authentication. Add a port after the h
 On the first connection, compare the SHA-256 fingerprint with the server's fingerprint obtained through a trusted channel. Enter `yes` if they match. The Cardputer saves the fingerprint for that host and port and rejects changes. After an authorized key rotation, use `ssh-forget <host> [port]` and verify the replacement fingerprint.
 
 Type the password or key passphrase on the Cardputer. The SSH terminal uses `TERM=dumb` with a 32×8 text area. Use `Ctrl+C` to interrupt a command, `Ctrl+D` to send EOF, and `Fn` + backtick to disconnect.
+
+### Send reports to an SSH server
+
+Open **Reports → Upload report** and enter a destination such as `send-report admin@host.example:2222 /home/admin/reports`. The port defaults to 22 and the directory defaults to the account's SFTP starting directory. The destination directory must exist and be writable. For SSH key login, use `send-report-key` with `/ssh.key` on microSD.
+
+In the picker, use `Fn+;` and `Fn+.` to move, Enter to open a folder or select a report, and Del to go back. The picker shows Markdown, CSV, JSON, and text files. Check the file and destination on the confirmation screen, then press Enter to send. `Fn` + backtick cancels the picker or an in-progress upload.
+
+The firmware verifies the server's SSH fingerprint and uploads over SFTP in 2 KiB blocks. The selected file's name is published after the upload, and an existing destination file is preserved. If the connection drops before cleanup, the terminal shows the temporary `.pocketsec-*.part` path that may remain on the server.
 
 ### microSD and Grove
 
