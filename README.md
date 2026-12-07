@@ -57,7 +57,7 @@ Use `help` for a grouped command list or `help ct` for the syntax and descriptio
 | Network | `lan [service]`, `lan-stop`, `tcp <host> <port\|common>`, `dns <name>`, `http <URL>`, `head <URL>`, `server [IP]`, `health`, `status` |
 | Wireless | `wifi`, `scan`, `join <SSID>`, `wifi-reconnect`, `leave`, `watch on`, `watch off`, `watch status`, `ble`, `wifi-forget` |
 | SSH | `ssh <user@host> [port]`, `ssh-key <user@host> [port]`, `ssh-forget <host> [port]` |
-| OSINT | `ct <domain>`, `ct-file <path>`, `lookup <type> <domain>`, `rdap <IPv4>`, `asn <IPv4>`, `vt <hash>` |
+| OSINT | `ct <domain>`, `ct-all <domain>`, `ct-file <path>`, `lookup <type> <domain>`, `rdap <IPv4>`, `asn <IPv4>`, `vt <hash>` |
 | microSD | `ls [path]`, `cat <path>`, `sd`, `sha256 <path>`, `run <path>`, `mkdir`, `write`, `append`, `cp`, `mv`, `rm`, `rmdir` |
 | Reports | `lan-save [service]`, `report`, `osint-report`, `osint-clear` |
 | Device | `sysinfo`, `battery`, `imu`, `sht`, `lux`, `ina`, `i2c`, `config`, `help [command]`, `clear` |
@@ -88,6 +88,8 @@ With Wi-Fi connected, the Cardputer queries each provider directly over HTTPS. P
 ### Certificate Transparency
 
 `ct example.com` queries Cert Spotter directly over HTTPS using an embedded Sectigo trust root. It shows up to five entries from the returned page of unexpired certificate issuances. Results describe issuances recorded in public logs. For offline use, place a Cert Spotter JSON array on microSD and run `ct-file /certs.json`. Both commands automatically save successful results to a new `/ct-*.md` file when microSD is available. [Cert Spotter API](https://sslmate.com/help/reference/ct_search_api_v1)
+
+Use `ct-all example.com` to export every page of unexpired issuances available from Cert Spotter into a single `/ct-all-*.json` file in the microSD root. The JSON preserves every field returned for each issuance, including DNS names. If a timeout or rate limit stops the export, completed pages are saved to `/ct-all-*.partial.json`. For authenticated requests, save your Cert Spotter API key as one plain-text line in `/certspotter.key`. See `help ct-all`.
 
 ### SSH
 

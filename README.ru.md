@@ -57,7 +57,7 @@ ct example.com
 | Network | `lan [service]`, `lan-stop`, `tcp <host> <port\|common>`, `dns <name>`, `http <URL>`, `head <URL>`, `server [IP]`, `health`, `status` |
 | Wireless | `wifi`, `scan`, `join <SSID>`, `wifi-reconnect`, `leave`, `watch on`, `watch off`, `watch status`, `ble`, `wifi-forget` |
 | SSH | `ssh <user@host> [port]`, `ssh-key <user@host> [port]`, `ssh-forget <host> [port]` |
-| OSINT | `ct <domain>`, `ct-file <path>`, `lookup <type> <domain>`, `rdap <IPv4>`, `asn <IPv4>`, `vt <hash>` |
+| OSINT | `ct <domain>`, `ct-all <domain>`, `ct-file <path>`, `lookup <type> <domain>`, `rdap <IPv4>`, `asn <IPv4>`, `vt <hash>` |
 | microSD | `ls [path]`, `cat <path>`, `sd`, `sha256 <path>`, `run <path>`, `mkdir`, `write`, `append`, `cp`, `mv`, `rm`, `rmdir` |
 | Reports | `lan-save [service]`, `report`, `osint-report`, `osint-clear` |
 | Device | `sysinfo`, `battery`, `imu`, `sht`, `lux`, `ina`, `i2c`, `config`, `help [command]`, `clear` |
@@ -88,6 +88,8 @@ ct example.com
 ### Certificate Transparency
 
 `ct example.com` обращается напрямую к Cert Spotter по HTTPS со встроенным корневым сертификатом Sectigo. Команда показывает до пяти записей с полученной страницы действующих выпусков сертификатов. Записи описывают выпуски, зарегистрированные в публичных журналах. Для офлайн-разбора скопируйте JSON-массив Cert Spotter на microSD и выполните `ct-file /certs.json`. При доступной карте обе команды автоматически сохраняют успешный результат в новый файл `/ct-*.md`. [API Cert Spotter](https://sslmate.com/help/reference/ct_search_api_v1)
+
+Команда `ct-all example.com` сохраняет все доступные страницы с неистёкшими выпусками Cert Spotter в один файл `/ct-all-*.json` в корне microSD. В JSON записываются все поля, полученные для каждого выпуска, включая DNS-имена. При тайм-ауте или ограничении частоты запросов уже полученные страницы сохраняются в `/ct-all-*.partial.json`. Для запросов с авторизацией сохраните API-ключ Cert Spotter одной строкой в файле `/certspotter.key`. Путь указан в `help ct-all`.
 
 ### SSH
 

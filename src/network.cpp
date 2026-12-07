@@ -284,8 +284,8 @@ bool networkCommand(const String& name, const String& arg) {
         if (!publicIPv4(arg)) output("Usage: " + name + " <public IPv4>");
         else if (name == "rdap") osint::lookupRdap(arg);
         else osint::lookupAsn(arg);
-    } else if (name == "ct") {
-        lookupCt(arg);
+    } else if (name == "ct" || name == "ct-all") {
+        lookupCt(arg, name == "ct-all");
     } else if (name == "vt") {
         bool valid = arg.length() == 32 || arg.length() == 40 || arg.length() == 64;
         for (size_t i = 0; i < arg.length(); ++i) valid &= isxdigit(static_cast<unsigned char>(arg[i])) != 0;

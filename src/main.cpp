@@ -166,7 +166,7 @@ void render() {
 }
 
 void showSystemInfo() {
-    printLine("PocketSec OS 0.5.4", accent);
+    printLine("PocketSec OS 0.5.5", accent);
     char line[serialColumns + 1];
     std::snprintf(line, sizeof(line), "%s  %lu MHz", ESP.getChipModel(),
                   static_cast<unsigned long>(ESP.getCpuFreqMHz()));
@@ -341,6 +341,10 @@ bool readKeyboard() {
 
 }  // namespace
 
+void refreshConsole() {
+    if (dirty) render();
+}
+
 void executeLocalCommand(const String& command) {
     execute(command);
 }
@@ -378,7 +382,7 @@ void setup() {
 
     networkBegin();
     loadConfig(true);
-    printLine("PocketSec OS 0.5.4", accent);
+    printLine("PocketSec OS 0.5.5", accent);
     printLine("Tab opens menu. Fn+; / Fn+. scroll.");
     printLine("Type help and press Enter.", muted);
     refreshStatus();
@@ -408,7 +412,7 @@ void loop() {
         }
         if (c == '\n' || c == '\r') {
             if (overflow) output("USB command too long.");
-            else if (usb == "?") Serial.println("PocketSec OS 0.5.4 ready");
+            else if (usb == "?") Serial.println("PocketSec OS 0.5.5 ready");
             else if (!passwordPending()) execute(usb);
             usb = "";
             overflow = false;

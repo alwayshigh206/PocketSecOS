@@ -44,7 +44,8 @@ constexpr Command ssh[] = {
     {"ssh-forget", "<host> [port]", "Forget host fingerprint"},
 };
 constexpr Command osint[] = {
-    {"ct", "<domain>", "Certificate logs"},
+    {"ct", "<domain>", "Certificate logs", "Show up to five results. Use ct-all to export every page."},
+    {"ct-all", "<domain>", "Export all CT pages", "Saves /ct-all-*.json on microSD.\nOptional API key: /certspotter.key\nOne plain-text key on one line."},
     {"ct-file", "<JSON path>", "Read saved CT JSON"},
     {"lookup", "<type> <domain>", "Public DNS records", "Direct Cloudflare DNS over HTTPS. Types: A, AAAA, MX, TXT, NS. No key required."},
     {"rdap", "<public IPv4>", "Network registration", "Direct HTTPS to the public IP registry. No key required."},

@@ -1,13 +1,22 @@
 #include "tools.h"
+#include "ct_export.h"
 #include "lan_inventory.h"
 #include <SD.h>
+#include <algorithm>
 #include <SPI.h>
 #include <cJSON.h>
 #include <mbedtls/sha256.h>
+#include <mbedtls/platform_util.h>
 
 namespace {
 constexpr int cardSelect = 12;
 constexpr const char* configPath = "/pocketsec.json";
+constexpr const char* ctKeyPath = "/certspotter.key";
+
+struct CtKey {
+    char text[257]{};
+    ~CtKey() { mbedtls_platform_zeroize(text, sizeof(text)); }
+};
 
 struct MountedCard {
     bool ready = SD.begin(cardSelect, SPI);
@@ -59,6 +68,15 @@ bool takeArgument(String& args, String& value) {
     args.remove(0, end < 0 ? args.length() : end + 1);
     args.trim();
     return value.length() > 0;
+}
+
+bool readMountedText(const char* path, char* buffer, size_t capacity) {
+    File file = SD.open(path);
+    if (!file || file.isDirectory() || !file.size() || file.size() >= capacity) return false;
+    const size_t size = file.size();
+    if (file.readBytes(buffer, size) != size) return false;
+    buffer[size] = '\0';
+    return strlen(buffer) == size;
 }
 
 bool writeText(const String& path, const String& data, bool append) {
@@ -141,7 +159,7 @@ void saveMarkdown(const char* prefix, const String& data) {
 void saveReport(bool osint) {
     if (osint && !findingCount) { output("No OSINT results to save."); return; }
     saveMarkdown(osint ? "/osint-" : "/report-",
-                 osint ? osintMarkdown() : "# PocketSec OS 0.5.4\n\n" + transcript());
+                 osint ? osintMarkdown() : "# PocketSec OS 0.5.5\n\n" + transcript());
 }
 
 String readCtFromCard(const String& path) {
@@ -219,13 +237,7 @@ void loadConfig(bool quiet) {
 
 bool readCardText(const char* path, char* buffer, size_t capacity) {
     MountedCard card;
-    if (!card.ready) return false;
-    File file = SD.open(path);
-    if (!file || file.isDirectory() || !file.size() || file.size() >= capacity) return false;
-    const size_t size = file.size();
-    if (file.readBytes(buffer, size) != size) return false;
-    buffer[size] = '\0';
-    return strlen(buffer) == size;
+    return card.ready && readMountedText(path, buffer, capacity);
 }
 
 bool readSshPrivateKey(char* buffer, size_t capacity) {
@@ -245,6 +257,70 @@ void saveCtResult(const String& label, const String& result) {
         start = end + 1;
     }
     saveMarkdown("/ct-", markdown);
+}
+
+void saveCtArchive(const String& domain) {
+    MountedCard card;
+    if (!card.ready) { output("CT export needs a microSD card."); return; }
+
+    CtKey key;
+    if (SD.exists(ctKeyPath)) {
+        if (!readMountedText(ctKeyPath, key.text, sizeof(key.text))) {
+            output("Invalid CT API key. See help ct-all.");
+            return;
+        }
+        size_t length = strlen(key.text);
+        while (length && (key.text[length - 1] == '\r' || key.text[length - 1] == '\n')) key.text[--length] = '\0';
+        if (!length || std::any_of(key.text, key.text + length, [](unsigned char ch) {
+                return ch < '!' || ch > '~';
+            })) {
+            output("Invalid CT API key. See help ct-all.");
+            return;
+        }
+    }
+
+    const String base = "/ct-all-" + String(esp_random(), HEX);
+    const String full = base + ".json";
+    const String partial = base + ".partial.json";
+    const String temporary = base + ".tmp";
+    const String staging = base + ".page";
+    if (SD.exists(full) || SD.exists(partial) || SD.exists(temporary) || SD.exists(staging)) {
+        output("CT filename collision. Retry.");
+        return;
+    }
+    File archive = SD.open(temporary, FILE_WRITE);
+    File page = SD.open(staging, "w+");
+    CtExportResult result;
+    result.writeFailed = !archive || !page || archive.print("[\n") != 2;
+    if (!result.writeFailed) {
+        output("Exporting CT records to microSD.");
+        refreshConsole();
+        result = downloadCtArchive(domain, key.text, archive, page);
+    }
+    if (!result.writeFailed) result.writeFailed = archive.print("\n]\n") != 3;
+    page.close();
+    archive.close();
+    SD.remove(staging);
+
+    if (result.writeFailed) {
+        output("CT export write failed.");
+        if (result.records) output("Incomplete file: " + temporary);
+        else SD.remove(temporary);
+        return;
+    }
+    if (!result.complete && !result.records) {
+        SD.remove(temporary);
+        return;
+    }
+    const String destination = result.complete ? full : partial;
+    if (!SD.rename(temporary, destination)) {
+        output("Could not rename CT file: " + temporary);
+        return;
+    }
+    output(String(result.complete ? "CT export complete: " : "CT export partial: ") + result.records);
+    output("Saved " + destination);
+    noteOsint("CT export " + domain, String(result.complete ? "Complete: " : "Partial: ") +
+                                      result.records + " records\n" + destination);
 }
 
 void saveLanInventory(const LanInventory& result) {

@@ -2,6 +2,7 @@
 #include <Arduino.h>
 
 void output(const String& text);
+void refreshConsole();
 void networkBegin();
 void networkTick();
 bool networkCommand(const String& name, const String& arg);
@@ -33,7 +34,7 @@ bool readCardText(const char* path, char* buffer, size_t capacity);
 void runScript(const String& path);
 void executeLocalCommand(const String& command);
 
-void lookupCt(String domain);
+void lookupCt(String domain, bool all);
 String parseCtFile(Stream& file);
 void publishCtResult(const String& label, const String& result);
 void saveCtResult(const String& label, const String& result);
