@@ -2,6 +2,7 @@
 #include <M5Cardputer.h>
 #include "tools.h"
 #include "menu.h"
+#include "lan_inventory.h"
 #include <WiFi.h>
 #include "ssh_client.h"
 #include <mbedtls/platform_util.h>
@@ -39,7 +40,7 @@ struct ConsoleLine {
     uint32_t color;
 };
 
-std::array<ConsoleLine, 80> console;
+std::array<ConsoleLine, 320> console;
 size_t nextLine = 0;
 size_t lineCount = 0;
 
@@ -123,7 +124,7 @@ void render() {
 }
 
 void showSystemInfo() {
-    printLine("PocketSec OS 0.5.1", accent);
+    printLine("PocketSec OS 0.5.3", accent);
     char line[lineWidth + 1];
     std::snprintf(line, sizeof(line), "%s  %lu MHz", ESP.getChipModel(),
                   static_cast<unsigned long>(ESP.getCpuFreqMHz()));
@@ -347,7 +348,7 @@ void setup() {
 
     networkBegin();
     loadConfig(true);
-    printLine("PocketSec OS 0.5.1", accent);
+    printLine("PocketSec OS 0.5.3", accent);
     printLine("Tab opens menu. Fn+; / Fn+. scroll.");
     printLine("Type help and press Enter.", muted);
     refreshStatus();
@@ -358,6 +359,7 @@ void loop() {
     M5Cardputer.update();
     bool keyChanged = readKeyboard();
     networkTick();
+    tickLanInventory();
     bluetoothTick();
     const auto previousSsh = remote::mode();
     remote::tick();
@@ -376,7 +378,7 @@ void loop() {
         }
         if (c == '\n' || c == '\r') {
             if (overflow) output("USB command too long.");
-            else if (usb == "?") Serial.println("PocketSec OS 0.5.1 ready");
+            else if (usb == "?") Serial.println("PocketSec OS 0.5.3 ready");
             else if (!passwordPending()) execute(usb);
             usb = "";
             overflow = false;

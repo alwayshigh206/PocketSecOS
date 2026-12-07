@@ -18,8 +18,9 @@ constexpr int columns = 2;
 constexpr int listRows = 6;
 
 constexpr Command network[] = {
-    {"lan", "[service]", "Discover services"},
-    {"tcp", "<host> <port>", "Check a TCP service"},
+    {"lan", "[service]", "Find LAN devices", "Ping the Wi-Fi subnet and show ARP cache and mDNS. Use lan-stop to stop."},
+    {"lan-stop", "", "Stop LAN inventory"},
+    {"tcp", "<host> <port|common>", "Check TCP ports", "common checks 22, 80, and 3389 on one LAN IPv4 or /32.\ntcp <CIDR> common lists matches from the last lan run."},
     {"dns", "<name>", "Resolve hostname"},
     {"http", "<URL>", "Read HTTP response", "For HTTPS, put a trusted PEM CA in /http-ca.pem on microSD."},
     {"head", "<URL>", "Read HTTP headers", "For HTTPS, put a trusted PEM CA in /http-ca.pem on microSD."},
@@ -65,7 +66,7 @@ constexpr Command storage[] = {
     {"rmdir", "<path>", "Remove empty folder"},
 };
 constexpr Command reports[] = {
-    {"lan-save", "[service]", "Save LAN inventory"},
+    {"lan-save", "[service]", "Save LAN inventory", "Ping the Wi-Fi subnet and save ARP, mDNS, and ping results to microSD."},
     {"report", "", "Save terminal history"},
     {"osint-report", "", "Save OSINT results"},
     {"osint-clear", "", "Clear OSINT results"},

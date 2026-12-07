@@ -141,7 +141,7 @@ void saveMarkdown(const char* prefix, const String& data) {
 void saveReport(bool osint) {
     if (osint && !findingCount) { output("No OSINT results to save."); return; }
     saveMarkdown(osint ? "/osint-" : "/report-",
-                 osint ? osintMarkdown() : "# PocketSec OS 0.5.1\n\n" + transcript());
+                 osint ? osintMarkdown() : "# PocketSec OS 0.5.3\n\n" + transcript());
 }
 
 String readCtFromCard(const String& path) {
@@ -257,14 +257,16 @@ void saveLanInventory(const LanInventory& result) {
         return;
     }
 
-    String index = "ip,arp_cache,mdns,advertised_service_count\n";
+    String index = "ip,arp_cache,mdns,advertised_service_count,ping_reply\n";
     bool ok = true;
     for (size_t i = 0; i < result.hostCount && ok; ++i) {
         const auto& host = result.hosts[i];
         const auto address = host.address.toString();
         const auto* arp = host.arp ? "yes" : "no";
         const auto* mdns = host.mdns ? "yes" : "no";
+        const auto* ping = host.ping ? "yes" : "no";
         String details = "IPv4: " + address + "\nARP cache: " + arp + "\nmDNS: " + mdns +
+                         "\nPing reply: " + (host.ping ? "yes" : "not observed") +
                          "\n\nAdvertised services from mDNS\n";
         size_t count = 0;
         for (size_t j = 0; j < result.serviceCount; ++j) {
@@ -276,13 +278,21 @@ void saveLanInventory(const LanInventory& result) {
             details += '\n';
         }
         if (!count) details += "None observed in this inventory.\n";
-        index += address + "," + arp + "," + mdns + "," + count + "\n";
+        index += address + "," + arp + "," + mdns + "," + count + "," + ping + "\n";
         ok = writeText(temporary + "/" + address + ".txt", details, false);
     }
 
     if (ok) {
-        String notes = "ARP cache entries are recent local observations.\n"
-                       "mDNS ports are announced by the devices.\n";
+        String notes = "Wi-Fi subnet: " + result.subnet + "\n" +
+                       "ARP cache entries are recent local observations.\n"
+                       "mDNS ports are announced by the devices.\n"
+                       "ping_reply=yes means an ICMP Echo Reply was received.\n"
+                       "Some devices do not reply to ping.\n";
+        notes += String("Ping sent: ") + result.pingSent + "/" + result.pingTargets +
+                 "\nPing replies: " + result.pingReplies + "\n";
+        if (result.pingUnavailable) notes += "Ping unavailable.\n";
+        if (result.pingInterrupted) notes += "Ping stopped. Partial inventory.\n";
+        if (result.pingSendErrors) notes += String("Ping send errors: ") + result.pingSendErrors + "\n";
         if (result.limited) notes += "Inventory limit reached.\n";
         if (result.arpUnavailable) notes += "ARP cache unavailable.\n";
         if (result.mdnsUnavailable) notes += "Some mDNS results unavailable.\n";

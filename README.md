@@ -54,7 +54,7 @@ Use `help` for a grouped command list or `help ct` for the syntax and descriptio
 
 | Section | Commands |
 | --- | --- |
-| Network | `lan [service]`, `tcp <host> <port>`, `dns <name>`, `http <URL>`, `head <URL>`, `server [IP]`, `health`, `status` |
+| Network | `lan [service]`, `lan-stop`, `tcp <host> <port\|common>`, `dns <name>`, `http <URL>`, `head <URL>`, `server [IP]`, `health`, `status` |
 | Wireless | `wifi`, `scan`, `join <SSID>`, `wifi-reconnect`, `leave`, `watch on`, `watch off`, `watch status`, `ble`, `wifi-forget` |
 | SSH | `ssh <user@host> [port]`, `ssh-key <user@host> [port]`, `ssh-forget <host> [port]` |
 | OSINT | `ct <domain>`, `ct-file <path>`, `lookup <type> <domain>`, `rdap <IPv4>`, `asn <IPv4>`, `vt <hash>` |
@@ -64,7 +64,11 @@ Use `help` for a grouped command list or `help ct` for the syntax and descriptio
 
 ### Network checks and reports
 
-`lan` looks for mDNS announcements for `http`, `https`, `ipp`, and `ssh`. `lan-save` also includes local neighbors from the Cardputer's ARP cache. It shows the source of each observation on screen and saves `devices.csv`, `source.txt`, and one `<IPv4>.txt` file per address in a new `/lan-*/` directory. Each inventory holds up to 32 addresses and 32 service entries. An ARP entry records a recent observation, while an mDNS announcement lists a port advertised by the device. Use `tcp <IP> <port>` to check whether an individual endpoint accepts TCP connections.
+`lan` pings the directly connected IPv4 subnet using the Wi-Fi subnet mask. It also reads the ARP cache and looks for mDNS announcements for `http`, `https`, `ipp`, and `ssh`. `lan ssh` limits the mDNS query to SSH announcements. `[Ping]` means the address returned an ICMP Echo Reply. Devices that ignore ping can still appear through ARP or mDNS. Use `lan-stop` to end the sweep and show the results collected so far.
+
+`lan-save` also saves `devices.csv`, `source.txt`, and one `<IPv4>.txt` file per address on microSD in a new `/lan-*/` directory. The CSV includes a `ping_reply` column. Each inventory stores up to 256 addresses and 32 mDNS service entries. Use `tcp <IP> <port>` to check whether an individual endpoint accepts TCP connections.
+
+Run `tcp 192.168.1.42 common` to check ports 22, 80, and 3389 on one device in the connected Wi-Fi subnet. A `/32` also identifies one device. For a wider range, `tcp 192.168.1.0/24 common` lists matching addresses from the latest `lan` or `lan-save` and shows the command to run for each address. Use `report` to save the terminal output to microSD.
 
 `http` and `head` show the status and selected response headers. For a GET, `http` also shows up to 512 bytes of the body. For HTTPS, put a trusted PEM CA certificate at `/http-ca.pem` on microSD. The firmware synchronizes its clock as needed and verifies the server certificate.
 
